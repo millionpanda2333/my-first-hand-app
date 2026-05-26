@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>简单手势识别</title>
+    <style>
+        body { margin: 0; padding: 20px; text-align: center; background: white; }
+        video { width: 640px; border: 3px solid blue; border-radius: 10px; }
+        #status { font-size: 24px; padding: 20px; margin: 20px; background: #eee; border-radius: 10px; }
+    </style>
+</head>
+<body>
+    <h1>🎮 我的超酷手势控制</h1>
+    <div id="status">等待摄像头...</div>
+    <video id="video" autoplay playsinline></video>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    
+    <script>
+        const video = document.getElementById('video');
+        const status = document.getElementById('status');
+        let hands;
+
+        function onResults(results) {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const lm = results.multiHandLandmarks[0];
+                // 检测握拳：食指、中指、无名指、小指的指尖y坐标大于指根
+                const indexCurled = lm[8].y > lm[6].y;
+                const middleCurled = lm[12].y > lm[10].y;
+                const ringCurled = lm[16].y > lm[14].y;
+                const pinkyCurled = lm[20].y > lm[18].y;
+                
+                const curledCount = [indexCurled, middleCurled, ringCurled, pinkyCurled].filter(x => x).length;
+                
+                if (curledCount >= 3) {
+                    document.body.style.background = '#ff6b6b';
+                    status.textContent = '👊 握拳！背景变红';
+                } else {
+                    document.body.style.background = 'white';
+                    status.textContent = '✋ 张开手掌';
+                }
+            } else {
+                status.textContent = '📷 请把手放到摄像头前';
+            }
+        }
+
+        async function init() {
+            try {
+                // 初始化 Hands
+                hands = new Hands({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+                });
+                
+                hands.setOptions({
+                    maxNumHands: 1,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+                
+                hands.onResults(onResults);
+                
+                // 启动摄像头
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { width: 640, height: 480, facingMode: 'user' } 
+                });
+                
+                video.srcObject = stream;
+                
+                video.addEventListener('loadeddata', async () => {
+                    status.textContent = '✅ 摄像头已启动！请挥手试试';
+                    
+                    // 开始检测循环
+                    async function detectFrame() {
+                        await hands.send({image: video});
+                        requestAnimationFrame(detectFrame);
+                    }
+                    detectFrame();
+                });
+                
+            } catch (error) {
+                console.error('错误:', error);
+                status.textContent = '❌ 出错：' + error.message;
+            }
+        }
+        
+        init();
+    </script>
+</body>
+</html>
